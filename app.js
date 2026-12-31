@@ -1,11 +1,12 @@
 (() => {
   const cfg = window.AD_CONFIG || {};
-  const sb = window.supabase?.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  const sb = (cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase?.createClient)
+    ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey)
+    : null;
 
   const STORAGE_KEY = "ad_site_measure_state_v1";
   let sessionUser = null;
-  let profile = { role: "supervisor", full_name: "" };
-  let activeOwnerId = null;
+  let activeOwnerId = "local";
   let editingRowId = null;
 
   const UNIT_FIELDS = {
@@ -30,6 +31,18 @@
 
   const $ = (id) => document.getElementById(id);
 
+  function setStatus(text) {
+    const el = $("sync-status");
+    if (el) el.textContent = text;
+  }
+
+  function showLocalApp() {
+    $("auth-view")?.classList.add("hidden");
+    $("app-view")?.classList.remove("hidden");
+    if ($("role-badge")) $("role-badge").textContent = "محلي (بدون سحابة)";
+    setStatus("محفوظ محلياً");
+  }
+
   function saveLocal() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ ownerId: activeOwnerId, state }));
   }
@@ -37,7 +50,9 @@
   function loadLocal() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-      if (raw?.state) state = raw.state;
+      if (raw?.state && Array.isArray(raw.state.rows)) {
+        state = { ...state, ...raw.state };
+      }
     } catch (_) {}
   }
 
@@ -119,8 +134,7 @@
     $("ed-notes").value = row.notes || "";
 
     $("editor-backdrop").classList.remove("hidden");
-    const first = $("ed-floor");
-    first.focus();
+    $("ed-floor").focus();
   }
 
   function closeEditor(save = true) {
@@ -269,114 +283,44 @@
   });
 
   async function syncToCloud() {
-    if (!sb || !sessionUser || !activeOwnerId) return;
-    $("sync-status").textContent = "جاري المزامنة...";
-    const rowData = {
-      owner_id: activeOwnerId,
-      project_name: state.project,
-      item_name: state.item,
-      contractor_name: state.contractor,
-      payload: state,
-      updated_at: new Date().toISOString()
-    };
-    if (state.recordId) {
-      await sb.from("measurements").update(rowData).eq("id", state.recordId);
-    } else {
-      const { data } = await sb.from("measurements").insert(rowData).select("id").single();
-      if (data) state.recordId = data.id;
-    }
     saveLocal();
-    $("sync-status").textContent = "تمت المزامنة";
-  }
-
-  async function loadMeasurementsForOwner(ownerId) {
-    activeOwnerId = ownerId;
-    const { data } = await sb
-      .from("measurements")
-      .select("*")
-      .eq("owner_id", ownerId)
-      .order("updated_at", { ascending: false })
-      .limit(1);
-
-    if (data && data.length) {
-      state = { ...data[0].payload, recordId: data[0].id };
-    } else {
-      state.recordId = null;
-    }
-    render();
-  }
-
-  async function initSession(session) {
-    sessionUser = session?.user || null;
-    if (!sessionUser) {
-      $("app-view").classList.add("hidden");
-      $("auth-view").classList.remove("hidden");
+    if (!sb || !sessionUser || !activeOwnerId || activeOwnerId === "local") {
+      setStatus("محفوظ محلياً");
       return;
     }
-    $("auth-view").classList.add("hidden");
-    $("app-view").classList.remove("hidden");
-
-    const { data: prof } = await sb
-      .from("profiles")
-      .select("role, full_name")
-      .eq("id", sessionUser.id)
-      .single();
-
-    profile = prof || { role: "supervisor", full_name: sessionUser.email };
-    $("role-badge").textContent = profile.role === "admin" ? "أدمن" : "مراقب";
-
-    if (profile.role === "admin") {
-      const { data: users } = await sb.from("profiles").select("id, full_name, role");
-      const sel = $("admin-supervisor-select");
-      sel.innerHTML = "";
-      (users || []).forEach((u) => {
-        const opt = document.createElement("option");
-        opt.value = u.id;
-        opt.textContent = `${u.full_name} (${u.role})`;
-        sel.appendChild(opt);
-      });
-      sel.classList.remove("hidden");
-      sel.value = sessionUser.id;
-      sel.onchange = () => loadMeasurementsForOwner(sel.value);
-    }
-
-    await loadMeasurementsForOwner(sessionUser.id);
-  }
-
-$("btn-login").addEventListener("click", async () => {
-    const msg = $("auth-msg");
-    msg.textContent = "جاري الدخول...";
-    if (!sb) {
-      msg.textContent = "خطأ: مكتبة Supabase أو ملف config.js غير محمّل!";
-      return;
-    }
+    setStatus("جاري المزامنة...");
     try {
-      const { data, error } = await sb.auth.signInWithPassword({
-        email: $("login-email").value.trim(),
-        password: $("login-password").value
-      });
-      if (error) {
-        msg.textContent = error.message;
-      } else if (data?.session) {
-        msg.textContent = "";
-        await initSession(data.session);
+      const rowData = {
+        owner_id: activeOwnerId,
+        project_name: state.project,
+        item_name: state.item,
+        contractor_name: state.contractor,
+        payload: state,
+        updated_at: new Date().toISOString()
+      };
+      if (state.recordId) {
+        await sb.from("measurements").update(rowData).eq("id", state.recordId);
+      } else {
+        const { data } = await sb.from("measurements").insert(rowData).select("id").single();
+        if (data) state.recordId = data.id;
       }
-    } catch (e) {
-      msg.textContent = "خطأ غير متوقع: " + e.message;
+      saveLocal();
+      setStatus("تمت المزامنة");
+    } catch (_) {
+      setStatus("محلي (تعذر الاتصال)");
     }
-  });
-
-  $("btn-logout").addEventListener("click", async () => {
-    if (sb) await sb.auth.signOut();
-  });
+  }
 
   $("btn-sync").addEventListener("click", () => syncToCloud());
+  $("btn-logout").addEventListener("click", async () => {
+    saveLocal();
+    if (sb && sessionUser) {
+      try { await sb.auth.signOut(); } catch (_) {}
+    }
+    setStatus("محفوظ محلياً");
+  });
 
   loadLocal();
-  if (sb) {
-    sb.auth.getSession().then(({ data }) => initSession(data.session));
-    sb.auth.onAuthStateChange((_ev, session) => initSession(session));
-  } else {
-    render();
-  }
+  showLocalApp();
+  render();
 })();
