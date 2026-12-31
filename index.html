@@ -70,7 +70,7 @@
   </style>
 </head>
 <body>
-  <section id="auth-view" class="card auth-box">
+  <section id="auth-view" class="card auth-box hidden">
     <h2 style="margin-top:0">تسجيل الدخول — AD Site Measure</h2>
     <div class="field">
       <label>البريد الإلكتروني</label>
@@ -84,16 +84,16 @@
     <p id="auth-msg" style="color:var(--danger);font-size:13px"></p>
   </section>
 
-  <div id="app-view" class="hidden">
+  <div id="app-view">
     <header>
       <div class="row">
         <span class="brand">AD Site Measure</span>
-        <span id="role-badge" class="badge"></span>
-        <span id="sync-status" style="font-size:12px;color:var(--muted)">جاهز</span>
+        <span id="role-badge" class="badge">محلي (بدون سحابة)</span>
+        <span id="sync-status" style="font-size:12px;color:var(--muted)">محفوظ محلياً</span>
       </div>
       <div class="row">
         <select id="admin-supervisor-select" class="hidden"></select>
-        <button id="btn-sync" class="secondary">مزامنة</button>
+        <button id="btn-sync" class="secondary">حفظ / مزامنة</button>
         <button id="btn-export" class="secondary">تصدير Excel</button>
         <button id="btn-logout" class="secondary">خروج</button>
       </div>
