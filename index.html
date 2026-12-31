@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AD Site Measure</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --ink: #111827;
+      --muted: #6b7280;
+      --primary: #0f766e;
+      --border: #e5e7eb;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .hidden { display: none !important; }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--card); border-bottom: 1px solid var(--border);
+      padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px;
+      align-items: center; justify-content: space-between;
+    }
+    .brand { font-weight: 700; font-size: 16px; }
+    .badge { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #e6f4f1; color: var(--primary); }
+    main { max-width: 960px; margin: 16px auto; padding: 0 12px 80px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; margin-bottom: 12px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, button {
+      font: inherit; border-radius: 10px; border: 1px solid var(--border); padding: 10px 12px;
+    }
+    button { cursor: pointer; background: var(--primary); color: #fff; border: none; font-weight: 600; }
+    button.secondary { background: #eef2f7; color: var(--ink); border: 1px solid var(--border); }
+    button.danger { background: var(--danger); }
+    .compact-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .compact-table th, .compact-table td {
+      padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap;
+    }
+    .compact-row { cursor: pointer; transition: background 0.12s; }
+    .compact-row:hover { background: #f0fdfa; }
+    .summary-bar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-top: 10px;
+    }
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+      z-index: 50; display: flex; align-items: flex-end; justify-content: center;
+    }
+    .sheet {
+      width: 100%; max-width: 540px; max-height: 92vh; overflow-y: auto;
+      background: var(--card); border-radius: 20px 20px 0 0; padding: 18px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .field label { font-size: 13px; color: var(--muted); font-weight: 600; }
+    .voice-wrap { display: flex; gap: 6px; }
+    .voice-wrap input { flex: 1; }
+    .auth-box { max-width: 400px; margin: 48px auto; }
+  </style>
+</head>
+<body>
+  <section id="auth-view" class="card auth-box">
+    <h2 style="margin-top:0">تسجيل الدخول — AD Site Measure</h2>
+    <div class="field">
+      <label>البريد الإلكتروني</label>
+      <input id="login-email" type="email" autocomplete="username" />
+    </div>
+    <div class="field">
+      <label>كلمة المرور</label>
+      <input id="login-password" type="password" autocomplete="current-password" />
+    </div>
+    <button id="btn-login" style="width:100%">دخول</button>
+    <p id="auth-msg" style="color:var(--danger);font-size:13px"></p>
+  </section>
+
+  <div id="app-view" class="hidden">
+    <header>
+      <div class="row">
+        <span class="brand">AD Site Measure</span>
+        <span id="role-badge" class="badge"></span>
+        <span id="sync-status" style="font-size:12px;color:var(--muted)">جاهز</span>
+      </div>
+      <div class="row">
+        <select id="admin-supervisor-select" class="hidden"></select>
+        <button id="btn-sync" class="secondary">مزامنة</button>
+        <button id="btn-export" class="secondary">تصدير Excel</button>
+        <button id="btn-logout" class="secondary">خروج</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="card row">
+        <div class="field" style="flex:1;min-width:180px;margin:0">
+          <label>المشروع</label>
+          <input id="meta-project" value="فيلا ابو خالد . المعيصم" />
+        </div>
+        <div class="field" style="flex:1;min-width:160px;margin:0">
+          <label>البند</label>
+          <select id="meta-item">
+            <option>أعمال تبليط</option>
+            <option>أعمال لياسة</option>
+            <option>أعمال عزل</option>
+            <option>أعمال مباني</option>
+            <option>أعمال دهان</option>
+          </select>
+        </div>
+        <div class="field" style="flex:1;min-width:160px;margin:0">
+          <label>المقاول / المنفذ</label>
+          <input id="meta-contractor" value="هاني البنا" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="row">
+            <input id="activity-name" value="أعمال تبليط أرضيات 120×60" style="min-width:220px" />
+            <select id="activity-unit">
+              <option value="m2">م.مربع</option>
+              <option value="m1">م.طولي</option>
+              <option value="m3">م.مكعب</option>
+              <option value="count">عدد</option>
+              <option value="lump">مقطوعية</option>
+              <option value="day">يومية</option>
+              <option value="hour">ساعة</option>
+              <option value="trip">مشوار</option>
+              <option value="pct">نسبة</option>
+              <option value="sar">ريال</option>
+              <option value="ton">طن</option>
+              <option value="kg">كجم</option>
+            </select>
+          </div>
+          <button id="btn-add-row">+ سطر جديد</button>
+        </div>
+
+        <div style="overflow-x:auto">
+          <table class="compact-table">
+            <thead>
+              <tr>
+                <th>الدور</th>
+                <th>القسم</th>
+                <th>المكان</th>
+                <th>الكمية</th>
+                <th>النسبة</th>
+                <th>الإنجاز</th>
+                <th>ملاحظات</th>
+              </tr>
+            </thead>
+            <tbody id="rows-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="summary-bar">
+          <div>إجمالي الكمية: <strong id="sum-total">0.00</strong> | إجمالي الإنجاز: <strong id="sum-done">0.00</strong></div>
+          <div class="row">
+            <label for="summary-pct" style="font-size:13px">نسبة الإنجاز الكلية %:</label>
+            <input id="summary-pct" type="text" inputmode="decimal" style="width:90px" value="80" />
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="editor-backdrop" class="sheet-backdrop hidden">
+    <div class="sheet" role="dialog" aria-modal="true">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <strong>تحرير سطر التمتير</strong>
+        <button id="btn-close-editor" class="secondary" type="button">إغلاق</button>
+      </div>
+
+      <div class="field">
+        <label>1. الدور</label>
+        <div class="voice-wrap">
+          <input id="ed-floor" data-nav="0" type="text" placeholder="مثال: الأرضي" />
+          <button type="button" class="secondary mic-btn" data-target="ed-floor">مايك</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>2. القسم</label>
+        <div class="voice-wrap">
+          <input id="ed-section" data-nav="1" type="text" placeholder="مثال: الخدمات" />
+          <button type="button" class="secondary mic-btn" data-target="ed-section">مايك</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>3. المكان</label>
+        <div class="voice-wrap">
+          <input id="ed-place" data-nav="2" type="text" placeholder="مثال: الغرف" />
+          <button type="button" class="secondary mic-btn" data-target="ed-place">مايك</button>
+        </div>
+      </div>
+
+      <div class="field" data-unit-field="count">
+        <label>4. العدد (خصم بالسالب)</label>
+        <input id="ed-count" data-nav="3" type="text" inputmode="decimal" />
+      </div>
+
+      <div class="field" data-unit-field="length">
+        <label>5. الطول</label>
+        <input id="ed-length" data-nav="4" type="text" inputmode="decimal" />
+      </div>
+
+      <div class="field" data-unit-field="width">
+        <label>6. عرض / ارتفاع</label>
+        <input id="ed-width" data-nav="5" type="text" inputmode="decimal" />
+      </div>
+
+      <div class="field" data-unit-field="height">
+        <label>7. الارتفاع</label>
+        <input id="ed-height" data-nav="6" type="text" inputmode="decimal" />
+      </div>
+
+      <div class="field">
+        <label>8. نسبة الإنجاز % (Enter هنا يغلق المحرر)</label>
+        <input id="ed-pct" data-nav="7" type="text" inputmode="decimal" />
+      </div>
+
+      <div class="field">
+        <label>ملاحظات</label>
+        <div class="voice-wrap">
+          <input id="ed-notes" type="text" placeholder="مثال: خصم فتحات" />
+          <button type="button" class="secondary mic-btn" data-target="ed-notes">مايك</button>
+        </div>
+      </div>
+
+      <div class="row" style="justify-content:space-between">
+        <button id="btn-deduct" type="button" class="secondary">خصم فتحات (-)</button>
+        <div class="row">
+          <button id="btn-delete-row" type="button" class="danger">حذف</button>
+          <button id="btn-save-row" type="button">حفظ وإغلاق</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./config.js"></
