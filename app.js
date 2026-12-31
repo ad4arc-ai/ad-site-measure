@@ -343,17 +343,31 @@
     await loadMeasurementsForOwner(sessionUser.id);
   }
 
-  $("btn-login").addEventListener("click", async () => {
-    $("auth-msg").textContent = "";
-    const { error } = await sb.auth.signInWithPassword({
-      email: $("login-email").value.trim(),
-      password: $("login-password").value
-    });
-    if (error) $("auth-msg").textContent = error.message;
+$("btn-login").addEventListener("click", async () => {
+    const msg = $("auth-msg");
+    msg.textContent = "جاري الدخول...";
+    if (!sb) {
+      msg.textContent = "خطأ: مكتبة Supabase أو ملف config.js غير محمّل!";
+      return;
+    }
+    try {
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: $("login-email").value.trim(),
+        password: $("login-password").value
+      });
+      if (error) {
+        msg.textContent = error.message;
+      } else if (data?.session) {
+        msg.textContent = "";
+        await initSession(data.session);
+      }
+    } catch (e) {
+      msg.textContent = "خطأ غير متوقع: " + e.message;
+    }
   });
 
   $("btn-logout").addEventListener("click", async () => {
-    await sb.auth.signOut();
+    if (sb) await sb.auth.signOut();
   });
 
   $("btn-sync").addEventListener("click", () => syncToCloud());
